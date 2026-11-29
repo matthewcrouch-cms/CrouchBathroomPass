@@ -162,9 +162,22 @@ function loginView(app) {
   const L = S.login;
   if (!L.names) return app.append(card("Loading names…"));
   if (!L.pick) {
-    return app.append(card(el("div", { className: "stat" }, `${L.cls.label}: tap your name`),
-      el("div", { className: "mut", style: "margin-bottom:10px" }, "Then type your homework PIN. You'll only need to do this once on your Chromebook."),
-      el("div", { className: "grid" }, L.names.map(n => el("button", { textContent: n.name, onclick: () => { L.pick = n; L.pin = ""; L.msg = ""; S.sig = ""; render(); } })))));
+    // Names stay hidden until the student types at least 2 letters of their first name
+    const words = t => { const w = t.toLowerCase().split(/\s+/); if (w.length > 1 && /^.\.$/.test(w[w.length - 1])) w.pop(); return w; };
+    const grid = el("div", { className: "grid" }), none = el("div", { className: "mut", style: "margin-top:8px", hidden: true }, "No match. Check the spelling, or ask your teacher.");
+    const find = el("input", { id: "find", className: "inp", placeholder: "Type your first name…", autocomplete: "off", spellcheck: false, style: "width:100%" });
+    find.oninput = () => {
+      L.q = find.value; const q = find.value.trim().toLowerCase();
+      const hits = q.length < 2 ? [] : L.names.filter(n => n.name.toLowerCase().startsWith(q) || words(n.name).some(w => w.startsWith(q)));
+      grid.replaceChildren(...hits.map(n => el("button", { textContent: n.name, onclick: () => { L.pick = n; L.pin = ""; L.msg = ""; S.sig = ""; render(); } })));
+      none.hidden = !(q.length >= 2 && !hits.length);
+    };
+    find.onkeydown = e => { if (e.key === "Enter" && grid.children.length === 1) grid.children[0].click(); };
+    if (L.q) { find.value = L.q; find.oninput(); }
+    setTimeout(() => find.focus(), 0);
+    return app.append(card(el("div", { className: "stat" }, `${L.cls.label}: find your name`),
+      el("div", { className: "mut", style: "margin-bottom:10px" }, "Type the first few letters of your first name, tap your name, then type your homework PIN. You'll only need to do this about once a month on your Chromebook."),
+      find, none, el("div", { style: "margin-top:10px" }, grid)));
   }
   const pad = el("div", { className: "pad" }, ["1","2","3","4","5","6","7","8","9","⌫","0","✕"].map(k => el("button", { textContent: k, onclick: () => key(k) })));
   const dots = el("div", { className: "dots" }, [0,1,2,3].map(i => el("span", { className: i < L.pin.length ? "on" : "" })));
@@ -254,7 +267,7 @@ function reportView(app) {
 
 // ---------------- render ----------------
 function render() {
-  if (document.activeElement && document.activeElement.id === "pw") return;
+  if (document.activeElement && (document.activeElement.id === "pw" || document.activeElement.id === "find")) return;
   const s = JSON.stringify([S.mode, S.st, S.pub && S.pub.classes, S.login && [S.login.pick, S.login.pin, S.login.msg, !!S.login.names], S.err, S.ts, S.sel, S.view, S.rep.range, S.rep.cls, !!S.rep.data, Math.floor(Date.now() / 3e4)]);
   if (s === S.sig) return; S.sig = s;
   const srvNow = (S.mode === "teacher" && S.ts && S.ts.now) || (S.st && S.st.now) || (S.pub && S.pub.now);
