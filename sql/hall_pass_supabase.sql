@@ -31,7 +31,7 @@ create table if not exists bp_day_cfg (
   day        date not null,
   paused     boolean not null default false,
   out_limit  int     not null default 1,
-  sched      text,                         -- null = automatic; 'R', 'N', 'E'
+  sched      text,                         -- null = automatic; 'R', 'N', 'H', 'E'
   primary key (teacher_id, day)
 );
 
@@ -85,10 +85,11 @@ alter table bp_extra    enable row level security;
 -- ---------- SETTINGS (bell schedules and calendar, copied from the Firebase version) ----------
 insert into bp_settings values ('cfg', $j${
   "start": "2026-08-25", "end": "2027-06-09", "nh_anchor": "2026-10-05", "buffer": 10,
-  "names": {"R": "Regular", "N": "No Homeroom", "E": "Early Release"},
+  "names": {"R": "Regular", "N": "No Homeroom", "H": "Homeroom First", "E": "Early Release"},
   "sched": {
     "R": {"1": [["7:15","8:40"]], "2": [["8:46","10:09"]], "3": [["10:51","11:21"],["11:46","12:46"]], "4": [["12:52","14:15"]]},
     "N": {"1": [["7:15","8:49"]], "2": [["8:55","10:29"]], "3": [["10:35","11:07"],["11:32","12:37"]], "4": [["12:43","14:15"]]},
+    "H": {"1": [["8:20","9:35"]], "2": [["9:41","10:56"]], "3": [["11:02","11:26"],["11:51","12:51"]], "4": [["12:57","14:15"]]},
     "E": {"1": [["7:15","8:09"]], "2": [["8:15","9:09"]], "3": [["9:15","10:09"]], "4": [["10:15","11:10"]]}
   },
   "off": ["2026-09-07","2026-09-21","2026-10-02","2026-11-02","2026-11-03","2026-11-11","2026-11-25","2026-11-26","2026-11-27",
@@ -98,6 +99,13 @@ insert into bp_settings values ('cfg', $j${
   "early": ["2026-10-14","2026-12-09","2027-02-24","2027-04-28"]
 }$j$::jsonb)
 on conflict (key) do nothing;
+-- Homeroom First bell schedule (added Nov 30, 2026): chosen with the teacher's "Schedule today" menu, never automatic.
+-- Homeroom 7:15-8:14 is not a class. 3rd block is split by 2nd lunch (11:26-11:51). This also adds it to an existing database.
+update bp_settings
+   set value = jsonb_set(jsonb_set(value, '{sched,H}',
+         $j${"1": [["8:20","9:35"]], "2": [["9:41","10:56"]], "3": [["11:02","11:26"],["11:51","12:51"]], "4": [["12:57","14:15"]]}$j$::jsonb),
+         '{names,H}', '"Homeroom First"'::jsonb)
+ where key = 'cfg';
 -- Test-only clock shift (leave at 0 minutes in real use)
 insert into bp_settings values ('clock_offset_min', '0') on conflict (key) do nothing;
 -- Minutes out before the student's screen reminds them to tap "I'm back"
@@ -133,11 +141,11 @@ begin
   return case when n % 2 = 1 then 'B' else 'A' end;
 end $$;
 
--- Bell schedule for a day: override, early release, or the 1-week No Homeroom / 2-week Regular rotation
+-- Bell schedule for a day: override (R, N, H or E), early release, or the 1-week No Homeroom / 2-week Regular rotation
 create or replace function bp_bell(p_day date, p_override text) returns text language plpgsql stable security definer set search_path = public as $$
 declare c jsonb := bp_cfg(); n int;
 begin
-  if p_override in ('R', 'N', 'E') then return p_override; end if;
+  if p_override in ('R', 'N', 'H', 'E') then return p_override; end if;
   if (c->'early') ? p_day::text then return 'E'; end if;
   n := p_day - (c->>'nh_anchor')::date;
   return case when n >= 0 and (n / 7) % 3 = 0 then 'N' else 'R' end;

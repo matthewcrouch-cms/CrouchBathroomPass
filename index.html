@@ -226,7 +226,7 @@ function teacherView(app) {
       el("button", { className: T.paused ? "on" : "", textContent: T.paused ? "▶ Resume passes" : "⏸ Pause passes", onclick: () => setCfg({ p_paused: !T.paused }) }),
       el("label", {}, "Out at once: ", el("select", { onchange: e => setCfg({ p_out_limit: +e.target.value }) }, [1, 2, 3].map(n => el("option", { value: n, textContent: n, selected: n === T.out_limit })))),
       el("label", {}, "Schedule today: ", el("select", { onchange: e => setCfg({ p_sched: e.target.value }) },
-        [["", "Auto"], ["R", "Regular"], ["N", "No Homeroom"], ["E", "Early Release"]].map(([v, t]) => el("option", { value: v, textContent: t, selected: v === (T.sched_override || "") })))),
+        [["", "Auto"]].concat(["R", "N", "H", "E"].filter(k => T.sched_names[k]).map(k => [k, T.sched_names[k]])).map(([v, t]) => el("option", { value: v, textContent: t, selected: v === (T.sched_override || "") })))),
       el("button", { textContent: "📊 Reports", onclick: () => { S.view = "report"; S.rep.data = null; S.sig = ""; render(); loadLog(); } }),
       el("button", { textContent: "Log out", onclick: () => { S.tpw = null; S.ts = null; sstore.del("bp_tpw"); S.mode = "student"; history.replaceState(null, "", location.pathname); S.sig = ""; poll(); } })),
     c ? el("div", { className: "mut", style: "margin-top:8px" }, c.label + ": " + c.window.t + (T.paused ? " · PAUSED" : "")) : ""));
@@ -273,7 +273,7 @@ function render() {
   const srvNow = (S.mode === "teacher" && S.ts && S.ts.now) || (S.st && S.st.now) || (S.pub && S.pub.now);
   const app = $("#app"), d = srvNow ? new Date(srvNow) : new Date(), info = S.mode === "teacher" && S.ts ? S.ts : null;
   const ab = info ? info.ab : S.st && S.st.window ? S.st.window.ab : S.pub ? S.pub.ab : null;
-  const sch = info ? info.sched_names[info.sched] : S.st && S.st.window ? ({ R: "Regular", N: "No Homeroom", E: "Early Release" })[S.st.window.sched] : null;
+  const sch = info ? info.sched_names[info.sched] : S.st && S.st.window ? ({ R: "Regular", N: "No Homeroom", H: "Homeroom First", E: "Early Release" })[S.st.window.sched] : null;
   app.replaceChildren(el("div", { className: "mut" }, nyDate(d) + (ab ? ` · ${ab}-Day` + (sch ? ` · ${sch} schedule` : "") : (S.st || S.pub || info) ? " · No school today" : "")));
   if (S.err) app.append(card(S.err));
   if (S.mode === "teacher") teacherView(app); else studentView(app);
